@@ -85,6 +85,7 @@ import {
 import { useSettings } from "@/lib/api";
 import { SelectOrInput } from "@/components/ui/select-or-input";
 import { useRPC2Call } from "@/contexts/RPC2Context";
+import TrafficButton from "@/components/admin/TrafficButton";
 import { StepUpCancelledError } from "@/lib/stepUp";
 
 
@@ -124,7 +125,7 @@ const Layout = () => {
       <Header
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
-        selectedNodes={selectedNodes}
+        selectedNodes={filteredNodes.filter((node) => selectedNodes.includes(node.uuid))}
         settings={settings}
         settingsLoading={settingsLoading}
       />
@@ -1102,7 +1103,7 @@ const Header = ({
 }: {
   searchTerm: string;
   setSearchTerm: (term: string) => void;
-  selectedNodes: string[];
+  selectedNodes: NodeDetail[];
   settings: any;
   settingsLoading: boolean;
 }) => {
@@ -1139,7 +1140,7 @@ const Header = ({
           {t("admin.nodeTable.nodeList")}
         </Text>
         {selectedNodes.length > 0 && (
-          <Text size="2">({selectedNodes.length} selected)</Text>
+          <TrafficButton nodes={selectedNodes} batch />
         )}
       </Flex>
       <Flex gap="2">
@@ -1497,6 +1498,7 @@ const ActionButtons = ({
         <Terminal size="18" />
       </IconButton>
       <EditButton node={node} />
+      <TrafficButton nodes={[node]} />
       <BillingButton node={node} />
       <DeleteButton node={node} />
     </div>
