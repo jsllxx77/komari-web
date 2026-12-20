@@ -31,7 +31,7 @@ export class StepUpCancelledError extends Error {
 
 export type StepUpPrompt = {
   /** 提交验证码；失败时抛出带后端错误信息的 Error，对话框保持打开。 */
-  submit: (code: string) => Promise<void>;
+  submit: (code: string) => Promise<string | undefined>;
   /** 用户取消。 */
   cancel: () => void;
 };
@@ -70,7 +70,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 /** 调用后端为当前会话开启 step-up 窗口。 */
-export async function verifyStepUp(code: string): Promise<void> {
+export async function verifyStepUp(code: string): Promise<string | undefined> {
   const trimmed = code.trim();
   const response = await rawFetch(STEP_UP_VERIFY_URL, {
     method: "POST",
@@ -85,6 +85,9 @@ export async function verifyStepUp(code: string): Promise<void> {
     const message = await readErrorMessage(response);
     throw new Error(message || `HTTP ${response.status}`);
   }
+  const body = await response.json().catch(() => null);
+  const expiry = body?.data?.step_up_expires_at;
+  return typeof expiry === "string" ? expiry : undefined;
 }
 
 /**
@@ -101,10 +104,11 @@ export function requestStepUp(): Promise<void> {
     }
     currentPrompt = {
       submit: async (code: string) => {
-        await verifyStepUp(code);
+        const expiry = await verifyStepUp(code);
         currentPrompt = null;
         emit();
         resolve();
+        return expiry;
       },
       cancel: () => {
         currentPrompt = null;
@@ -121,7 +125,8 @@ export function requestStepUp(): Promise<void> {
 
 type StepUpStatus = {
   enabled: boolean;
-  step_up_valid_until: number;
+  step_up_valid_until?: number;
+  step_up_expires_at?: string;
   window_seconds: number;
 };
 
@@ -147,7 +152,9 @@ export async function fetchStepUpStatus(): Promise<StepUpStatus | null> {
 export async function ensureStepUp(): Promise<void> {
   const status = await fetchStepUpStatus();
   if (!status || !status.enabled) return;
-  const validUntilMs = (status.step_up_valid_until || 0) * 1000;
+  const validUntilMs = status.step_up_expires_at
+    ? Date.parse(status.step_up_expires_at)
+    : (status.step_up_valid_until || 0) * 1000;
   if (validUntilMs - Date.now() > STEP_UP_SAFETY_MARGIN_MS) return;
   await requestStepUp();
 }

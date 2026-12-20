@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, Dialog, Flex, Text, TextField } from "@radix-ui/themes";
 import { useTranslation } from "react-i18next";
+import { syncStepUpExpiry } from "./auth/stepUpStore";
 import { subscribeStepUp, type StepUpPrompt } from "@/lib/stepUp";
 
 /**
@@ -36,7 +37,8 @@ export default function StepUpDialog() {
     setSubmitting(true);
     setError("");
     try {
-      await prompt.submit(trimmed);
+      const expiry = await prompt.submit(trimmed);
+      if (expiry) syncStepUpExpiry(expiry);
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       setError(

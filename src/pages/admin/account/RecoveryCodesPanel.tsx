@@ -1,0 +1,145 @@
+import React from "react";
+import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { Button, Callout, Checkbox, Flex, Text } from "@radix-ui/themes";
+import { AlertTriangle, Check, Copy, Download } from "lucide-react";
+import { motion } from "motion/react";
+import { CopyButton, StaggeredItem, StaggeredList, TogglePop } from "@/components/motion";
+import { MotionButton } from "@/components/ui/motion-radix";
+import { CONTROL_MOTION } from "@/lib/motion";
+
+type RecoveryCodesPanelProps = {
+  codes: string[];
+  issuer?: string;
+  accountName?: string;
+  onDone: () => void;
+  doneLabel?: string;
+};
+
+export default function RecoveryCodesPanel({
+  codes,
+  issuer = "Komari",
+  accountName = "",
+  onDone,
+  doneLabel,
+}: RecoveryCodesPanelProps) {
+  const { t } = useTranslation();
+  const [copiedSingle, setCopiedSingle] = React.useState<string | null>(null);
+  const [acknowledged, setAcknowledged] = React.useState(false);
+
+  const buildDownloadText = () => {
+    const lines = [
+      `${issuer} - ${t("account.two_factor.recovery_codes_title")}`,
+      accountName ? `${t("login.username")}: ${accountName}` : "",
+      `${t("account.two_factor.generated_at")}: ${new Date().toISOString()}`,
+      "",
+      t("account.two_factor.recovery_codes_once_warning"),
+      "",
+      ...codes.map((code, idx) => `${String(idx + 1).padStart(2, "0")}. ${code}`),
+      "",
+    ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
+    return lines.join("\n");
+  };
+
+  const handleCopyOne = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedSingle(code);
+      toast.success(t("common.copied", "Copied"));
+      window.setTimeout(() => {
+        setCopiedSingle((prev) => (prev === code ? null : prev));
+      }, 1500);
+    } catch {
+      toast.error(t("common.copy_failed", "Failed to copy"));
+    }
+  };
+
+  const handleDownload = () => {
+    const content = buildDownloadText();
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "komari-recovery-codes.txt";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <Flex direction="column" gap="4">
+      <Callout.Root color="amber" size="1">
+        <Callout.Icon>
+          <AlertTriangle size={16} />
+        </Callout.Icon>
+        <Callout.Text>{t("account.two_factor.recovery_codes_once_warning")}</Callout.Text>
+      </Callout.Root>
+
+      <StaggeredList className="grid grid-cols-2 gap-2">
+        {codes.map((code, index) => {
+          const isCopied = copiedSingle === code;
+          return (
+            <StaggeredItem key={code}>
+              <motion.button
+                type="button"
+                whileTap={CONTROL_MOTION.tap}
+                transition={CONTROL_MOTION.transition}
+                onClick={() => void handleCopyOne(code)}
+                className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-3)] border border-[var(--gray-a4)] bg-[var(--accent-2)] px-3 py-2 font-mono text-sm text-left transition-colors hover:border-[var(--accent-7)] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="text-xs text-[var(--gray-9)] select-none">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="font-semibold tracking-wider text-[var(--gray-12)]">
+                    {code}
+                  </span>
+                </span>
+                <TogglePop value={isCopied} className="text-[var(--gray-9)]">
+                  {isCopied ? (
+                    <Check size={13} className="text-[var(--green-10)]" />
+                  ) : (
+                    <Copy size={12} />
+                  )}
+                </TogglePop>
+              </motion.button>
+            </StaggeredItem>
+          );
+        })}
+      </StaggeredList>
+
+      <Flex gap="2" wrap="wrap">
+        <CopyButton
+          text={() => codes.join("\n")}
+          variant="soft"
+          label={t("account.two_factor.copy_all")}
+        />
+        <MotionButton
+          type="button"
+          variant="soft"
+          whileTap={CONTROL_MOTION.tap}
+          transition={CONTROL_MOTION.transition}
+          onClick={handleDownload}
+        >
+          <Download size={14} />
+          {t("account.two_factor.download_txt")}
+        </MotionButton>
+      </Flex>
+
+      <label className="flex items-center gap-2 cursor-pointer select-none">
+        <Checkbox
+          checked={acknowledged}
+          onCheckedChange={(checked) => setAcknowledged(Boolean(checked))}
+        />
+        <Text size="2">{t("account.two_factor.acknowledge_saved")}</Text>
+      </label>
+
+      <Flex justify="end">
+        <Button type="button" disabled={!acknowledged} onClick={onDone}>
+          {doneLabel ?? t("common.done")}
+        </Button>
+      </Flex>
+    </Flex>
+  );
+}

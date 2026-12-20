@@ -22,6 +22,7 @@ const moduleURL =
 
 // ---- fake server ----
 let windowValid = false;
+let expiresAt;
 const calls = [];
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -32,13 +33,14 @@ async function fakeFetch(input, init = {}) {
   const body = init.body ?? (input instanceof Request ? await input.clone().text() : undefined);
   calls.push(`${method} ${url.pathname}`);
   if (url.pathname === "/api/admin/2fa/status") {
+    if (expiresAt) return json(200, { status: "success", data: { enabled: true, step_up_expires_at: expiresAt } });
     return json(200, { status: "success", data: { enabled: true, step_up_valid_until: windowValid ? Date.now() / 1000 + 600 : 0, window_seconds: 600 } });
   }
   if (url.pathname === "/api/admin/2fa/verify") {
     const code = init.headers?.["X-2FA-Code"];
     if (code === "123456") {
       windowValid = true;
-      return json(200, { status: "success", data: "2FA verified" });
+      return json(200, { status: "success", data: expiresAt ? { verified: true, step_up_expires_at: expiresAt } : "2FA verified" });
     }
     return json(401, { status: "error", message: "Invalid 2FA code" });
   }
@@ -130,4 +132,12 @@ test("step-up dialog flow: intercept, share prompt, retry, cancel", async () => 
     m.withStepUp(async () => { throw new Error("RPC Error -32041: 2FA code is required"); }),
     (e) => e instanceof m.StepUpCancelledError,
   );
+});
+
+test("1.7.0 step-up shares the server's ISO expiry with the dashboard", async () => {
+  expiresAt = new Date(Date.now() + 300_000).toISOString();
+  const before = prompts;
+  assert.equal(await m.verifyStepUp("123456"), expiresAt);
+  await m.ensureStepUp();
+  assert.equal(prompts, before);
 });
